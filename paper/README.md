@@ -8,6 +8,5 @@ All numbers come from the results of the 3-month run (Oct-Dec 2019, 5% user samp
 - **Local:** `pdflatex main.tex` twice (needs a TeX distribution, e.g. MiKTeX or TeX Live).
 
 ## Editing
-- Yellow-highlighted text (`\hl{...}`) = placeholders for the team: author names, and the `[TEAM: ...]` notes in sections 4.7 / 4.8.
-- Reference list was written from memory: please verify every entry before submission.
-- Figures live in `figures/` (copied from the notebook's results folder).
+- Figures live in `figures/` and are drawn from the CSV files of the final run.
+- `AFTER_RERUN.md` lists the text and numbers to update after the next run of the notebook.

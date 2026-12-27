@@ -4,10 +4,9 @@
 \usepackage[utf8]{inputenc}
 \usepackage{mathptmx}                      % Times-like font (the template asks for Times New Roman)
 \usepackage[left=2.5cm,right=2.5cm,top=3cm,bottom=2.5cm,headheight=30pt]{geometry}
-\usepackage{graphicx,array,colortbl,xcolor,soul,url,fancyhdr,caption,setspace,booktabs}
+\usepackage{graphicx,array,colortbl,xcolor,url,fancyhdr,caption,setspace,booktabs}
 \usepackage[hidelinks]{hyperref}
 \definecolor{tblhead}{HTML}{D9E2EC}
-\sethlcolor{yellow}
 \renewcommand{\normalsize}{\fontsize{13}{15}\selectfont}   % template: Times 13 pt (applied when the document starts)
 \setstretch{1.5}                                            % template: 1.5 line spacing for the body
 \captionsetup{font={small,stretch=1.0},labelfont=bf,labelsep=colon,justification=centering}
@@ -64,14 +63,14 @@ Clickstream data contain no ratings, only actions. Hu et al. \cite{r9} proposed 
 
 \subsection{Offline evaluation of recommenders}
 
-Top-N recommenders are measured with hit rate, precision, recall and rank-aware metrics such as NDCG \cite{r13}. Cremonesi et al. \cite{r12} showed that non-personalized popularity lists are surprisingly strong baselines in top-N tasks, so any claim for a personalized model has to be made against them. Most studies still report aggregate numbers. Our work differs in that every metric is reported per customer segment, with the cold-start share of the test period stated explicitly, and in that the whole procedure is implemented as a distributed Spark pipeline \cite{r14,r15}.
+Top-N recommenders are measured with hit rate, precision, recall and rank-aware metrics such as NDCG \cite{r13}. Cremonesi et al. \cite{r12} showed that non-personalized popularity lists are surprisingly strong baselines in top-N tasks, so any claim for a personalized model has to be made against them. Most studies still report aggregate numbers. Our work differs in that every metric is reported per customer segment, with the cold-start share of the test period stated explicitly, and in that the whole procedure is implemented as a distributed Spark pipeline \cite{r14,r15}. Hidasi and Czapp \cite{r16} describe common flaws of offline evaluation, among them splits that leak information through time and rankings against sampled negatives. We avoid both: the split is chronological, and every model ranks the full catalog.
 
 \section{PROPOSED APPROACH}
 
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=15.5cm]{figures/pipeline.png}
-\caption{Overview of the leakage-free pipeline. All learning uses events before the split time T; the test period provides labels and ground truth.}
+\caption{Overview of the leakage-free pipeline. Features, segments, ALS factors and rules are learned from events before the split time T; the period after T provides the labels of the purchase classifier and the ground truth of the recommenders.}
 \end{figure}
 
 \subsection{Dataset and preprocessing}
@@ -92,7 +91,7 @@ For every user seen before T we compute recency (days since the last purchase), 
 
 \subsection{Purchase propensity classification}
 
-The target is one if the user buys at least once after T. We train a Decision Tree, a Random Forest and a Gradient-Boosted Tree classifier inside a Spark ML Pipeline and tune each with three-fold cross-validation on the area under the precision--recall curve (PR-AUC). A random sample of 60,428 of the 307,032 users with history is used, of whom about 4.6\% are buyers. The buyer class is weighted by the square root of the class ratio during training, and constant features are dropped automatically. A 30\% hold-out set is evaluated with PR-AUC, ROC-AUC, the precision, recall and F1 of the buyer class, the lift in the top 10\% of scores, and accuracy, against a baseline that predicts no purchase for everybody.
+The target is one if the user buys at least once after T. We train a Decision Tree, a Random Forest and a Gradient-Boosted Tree classifier inside a Spark ML Pipeline and tune each with three-fold cross-validation on the area under the precision--recall curve (PR-AUC). A random sample of 60,428 of the 307,032 users with history is used, of whom about 4.6\% are buyers. The buyer class is weighted by the square root of the class ratio during training, and constant features are dropped automatically. The labels come from the period after T, so the classifier learns from 70\% of the sampled users and is tested on the other 30\%: the result measures how well it generalizes to other users, not to a later period. The hold-out set is evaluated with PR-AUC, ROC-AUC, the precision, recall and F1 of the buyer class, the lift in the top 10\% of scores, and accuracy, against a baseline that predicts no purchase for everybody.
 
 \subsection{Recommenders and basket mining}
 
@@ -168,21 +167,21 @@ As Table 2 shows, K-Means gave the highest silhouette at every value of k, with 
 \centering
 \fontsize{8.5}{10.0}\selectfont
 \setlength{\tabcolsep}{2.5pt}
-\caption{Segment profiles and revenue concentration. Shares of revenue are computed over users with history before T. The notebook names both lapsed clusters ``At-Risk High-Value''; here C0 is the lapsed cluster with few views (light buyers) and C1 the one with many views (heavy browsers).}
+\caption{Segment profiles and revenue concentration. Shares of revenue are computed over users with history before T. The two lapsed clusters are told apart by their number of product views.}
 \begin{tabular}{>{\raggedright\arraybackslash}p{2.82cm}>{\centering\arraybackslash}p{1.35cm}>{\centering\arraybackslash}p{1.16cm}>{\centering\arraybackslash}p{1.25cm}>{\centering\arraybackslash}p{1.25cm}>{\centering\arraybackslash}p{1.16cm}>{\centering\arraybackslash}p{0.96cm}>{\centering\arraybackslash}p{1.45cm}>{\centering\arraybackslash}p{1.45cm}>{\centering\arraybackslash}p{1.25cm}}
 \hline
 \rowcolor{tblhead}\textbf{Segment} & \textbf{Users} & \textbf{User share} & \textbf{Recency (days)} & \textbf{Purchases} & \textbf{Spend (\$)} & \textbf{Views} & \textbf{Revenue share before T} & \textbf{Revenue share after T} & \textbf{Bought after T} \\ \hline
 Champions & 7,338 & 2.4\% & 17.5 & 5.74 & 2,591 & 115 & 61.8\% & 40.7\% & 36.3\% \\
-Lapsed light buyers (C0) & 18,150 & 5.9\% & 34.9 & 1.24 & 421 & 12 & 24.8\% & 12.5\% & 9.8\% \\
-Lapsed heavy browsers (C1) & 14,687 & 4.8\% & 33.7 & 1.39 & 279 & 96 & 13.3\% & 12.0\% & 17.1\% \\
+Lapsed (light browsing) & 18,150 & 5.9\% & 34.9 & 1.24 & 421 & 12 & 24.8\% & 12.5\% & 9.8\% \\
+Lapsed (heavy browsing) & 14,687 & 4.8\% & 33.7 & 1.39 & 279 & 96 & 13.3\% & 12.0\% & 17.1\% \\
 Browsers (no purchase) & 266,857 & 86.9\% & -- & 0 & 0 & -- & 0.0\% & 34.8\% & 2.7\% \\
 \hline
 \end{tabular}
 \end{table}
 
-The three buyer clusters differ clearly (Table 3). The \textbf{Champions} are 2.4\% of users with history but bought 5.7 times on average with a mean spend of \$2,591, and they generated 61.8\% of the revenue before T and 40.7\% after T, and 36.3\% of them bought again. The two remaining buyer clusters are both lapsed (about 34 to 35 days since their last purchase) and have a low purchase count, but differ in browsing: the light buyers (C0) viewed about 12 products, the heavy browsers (C1) about 96. Heavy browsers returned more often (a 17.1\% chance of buying after T against 9.8\%), so browsing intensity carries information that RFM does not.
+The three buyer clusters differ clearly (Table 3). The \textbf{Champions} are 2.4\% of users with history but bought 5.7 times on average with a mean spend of \$2,591, and they generated 61.8\% of the revenue before T and 40.7\% after T, and 36.3\% of them bought again. The two remaining buyer clusters are both lapsed (about 34 to 35 days since their last purchase) and have a low purchase count, but differ in browsing: the light browsers viewed about 12 products, the heavy browsers about 96. Heavy browsers returned more often (a 17.1\% chance of buying after T against 9.8\%), so browsing intensity carries information that RFM does not.
 
-The Browsers are 86.9\% of users with history and convert at only 2.7\% after T, yet because they are so numerous they account for 34.8\% of the post-split revenue, which makes first-purchase conversion an important lever. Revenue concentration was therefore not stable (Figure 4): the share of the Champions fell from 61.8\% to 40.7\%. A comparison with RFM quintile scores shows that the Champions cluster agrees well with the rule-based ``Top'' group (89.4\% of its users), while the two lapsed clusters are spread over the ``Low'' and ``Middle'' groups (39\% and 50\% for C0; 47\% and 48\% for C1), which indicates that the clustering uses the browsing features to separate groups that RFM treats alike.
+The Browsers are 86.9\% of users with history and convert at only 2.7\% after T, yet because they are so numerous they account for 34.8\% of the post-split revenue, which makes first-purchase conversion an important lever. The share of the Champions falls from 61.8\% before T to 40.7\% after T (Figure 4), but this drop does not mean that revenue became less concentrated: by definition, the Browsers have no revenue before T. Among the three buyer segments alone, the Champions hold 61.8\% before T and 62.4\% after T, so the concentration among existing buyers is stable. A comparison with RFM quintile scores shows that the Champions cluster agrees well with the rule-based ``Top'' group (89.4\% of its users), while the two lapsed clusters are spread over the ``Low'' and ``Middle'' groups (39\% and 50\% for light browsing; 47\% and 48\% for heavy browsing), which indicates that the clustering uses the browsing features to separate groups that RFM treats alike.
 
 \begin{figure}[htbp]
 \centering
@@ -255,8 +254,8 @@ In the repeat-allowed setting (Table 5), ALS reaches an NDCG@10 of 0.1157 agains
 \hline
 \rowcolor{tblhead}\textbf{Segment} & \textbf{Users} & \textbf{Popularity} & \textbf{Segment popularity} & \textbf{ALS} & \textbf{Segment ALS} & \textbf{ALS lift (HR / NDCG)} \\ \hline
 Champions & 2,667 & 0.279 / 0.104 & 0.292 / 0.109 & 0.392 / 0.180 & 0.380 / 0.169 & +40.5\% / +73.2\% \\
-Lapsed heavy browsers (C1) & 2,516 & 0.115 / 0.044 & 0.136 / 0.053 & 0.165 / 0.081 & 0.160 / 0.080 & +43.8\% / +83.2\% \\
-Lapsed light buyers (C0) & 1,772 & 0.260 / 0.118 & 0.278 / 0.123 & 0.286 / 0.150 & 0.256 / 0.141 & +10.0\% / +27.5\% \\
+Lapsed (heavy browsing) & 2,516 & 0.115 / 0.044 & 0.136 / 0.053 & 0.165 / 0.081 & 0.160 / 0.080 & +43.8\% / +83.2\% \\
+Lapsed (light browsing) & 1,772 & 0.260 / 0.118 & 0.278 / 0.123 & 0.286 / 0.150 & 0.256 / 0.141 & +10.0\% / +27.5\% \\
 Browsers (no purchase) & 7,129 & 0.133 / 0.057 & 0.133 / 0.057 & 0.172 / 0.095 & 0.172 / 0.095 & +29.5\% / +67.8\% \\
 \hline
 \end{tabular}
@@ -268,7 +267,7 @@ Browsers (no purchase) & 7,129 & 0.133 / 0.057 & 0.133 / 0.057 & 0.172 / 0.095 &
 \caption{Hit rate at K = 10 by segment and model.}
 \end{figure}
 
-The aggregate improvement hides large differences (Table 6, Figure 6). ALS is most useful for the Champions (hit rate 0.392 against 0.279, NDCG +73\%) and for the lapsed heavy browsers (C1), where the hit rate rises by 44\% and NDCG by 83\%, which fits the interpretation that users with rich histories have personal taste that popularity cannot capture. The lapsed light buyers (C0) gain least (hit rate 0.286 against 0.260, +10\%; NDCG +28\%): their histories are short and the popularity baseline is already strong, and segment popularity (0.278) comes close to ALS. The Browsers gain +30\% in hit rate and +68\% in NDCG, which shows that views alone carry usable signal even without a single purchase. A separate ALS model per segment did not beat the global model in any segment (hit rate 0.380 against 0.392 for the Champions, 0.160 against 0.165 for C1 and 0.256 against 0.286 for C0), which is plausible because splitting the data gives each model less to learn from.
+The aggregate improvement hides large differences (Table 6, Figure 6). ALS is most useful for the Champions (hit rate 0.392 against 0.279, NDCG +73\%) and for the lapsed heavy browsers, where the hit rate rises by 44\% and NDCG by 83\%, which fits the interpretation that users with rich histories have personal taste that popularity cannot capture. The lapsed light browsers gain least (hit rate 0.286 against 0.260, +10\%; NDCG +28\%): their histories are short and the popularity baseline is already strong, and segment popularity (0.278) comes close to ALS. The Browsers gain +30\% in hit rate and +68\% in NDCG, which shows that views alone carry usable signal even without a single purchase. A separate ALS model per segment did not beat the global model in any segment (hit rate 0.380 against 0.392 for the Champions, 0.160 against 0.165 for heavy and 0.256 against 0.286 for light browsing), which is plausible because splitting the data gives each model less to learn from.
 
 These scores are bounded by cold start. Of 19,148 users who bought after T, 14,084 had been seen before T, so 26.4\% of the test buyers are new users that no model trained on the past can serve, and only 74.4\% of the test user--product purchases involve both a known user and a known product.
 
@@ -346,15 +345,15 @@ Table 9 lists the rules with the highest lift. FP-Growth on 7,070 session basket
 \hline
 \rowcolor{tblhead}\textbf{Segment} & \textbf{Popularity} & \textbf{Segment popularity} & \textbf{ALS} & \textbf{Segment ALS} & \textbf{ALS vs. popularity} & \textbf{Share of ALS total} \\ \hline
 Champions & 479 & 487 & 703 & 674 & +46.7\% & 43.3\% \\
-Lapsed heavy browsers (C1) & 134 & 117 & 162 & 145 & +20.9\% & 9.9\% \\
-Lapsed light buyers (C0) & 238 & 226 & 258 & 226 & +8.7\% & 15.9\% \\
+Lapsed (heavy browsing) & 134 & 117 & 162 & 145 & +20.9\% & 9.9\% \\
+Lapsed (light browsing) & 238 & 226 & 258 & 226 & +8.7\% & 15.9\% \\
 Browsers (no purchase) & 421 & 421 & 501 & 501 & +19.0\% & 30.9\% \\
 \textbf{Total} & 1,271 & 1,252 & 1,623 & 1,546 & +27.7\% & 100\% \\
 \hline
 \end{tabular}
 \end{table}
 
-Across all evaluated users, ALS captures 27.7\% more offline revenue than popularity (Table 10). The gain is concentrated in the Champions (+46.7\%), who account for 43\% of the revenue captured by ALS although they are a small group. The Browsers contribute 31\% because of their number, with a gain of +19.0\%. For the lapsed light buyers the gain is smallest (+8.7\%), which agrees with their hit-rate result. These values are computed with average pre-split prices and are a descriptive proxy, not an estimate of incremental sales.
+Across all evaluated users, ALS captures 27.7\% more offline revenue than popularity (Table 10). The gain is concentrated in the Champions (+46.7\%), who account for 43\% of the revenue captured by ALS although they are a small group. The Browsers contribute 31\% because of their number, with a gain of +19.0\%. For the lapsed light browsers the gain is smallest (+8.7\%), which agrees with their hit-rate result. These values are computed with average pre-split prices and are a descriptive proxy, not an estimate of incremental sales.
 
 \subsection{Scalability (BQ7)}
 
@@ -384,7 +383,28 @@ As Table 11 and Figure 7 show, when the data grow from 2.21 to 8.94 million even
 
 \subsection{Comparison with related findings}
 
-A numeric comparison with published results is difficult because the studies differ in data, label horizon and protocol. We therefore compare the pattern of findings. First, the strong showing of the popularity baseline agrees with Cremonesi et al. \cite{r12}: popularity reaches a hit rate of 0.173 at K = 10, and the personalized model improves it by 31\%, which is a clear gain but not an overwhelming one. Second, our purchase prediction works at the user level with a horizon of about 18 days and a buyer rate of 4.5\%, whereas studies of online shoppers such as \cite{r5} predict purchasing intent of individual sessions from a much more balanced sample, so the two sets of scores should not be compared directly; consistent with \cite{r6}, PR-AUC and lift were more informative than accuracy for our imbalance. Third, the moderate silhouette value of the segmentation matches the experience that RFM-like variables form continuous, strongly skewed distributions with weakly separated clusters \cite{r2,r3}. Finally, the finding that implicit signals from views and carts matter \cite{r9} is confirmed by the ablation. The numbers of this study frame the comparison. On the same chronological protocol the personalized model reaches a hit rate of 0.227 against 0.173 for popularity (+31\%) when repeat products are allowed, but when already-seen products are excluded popularity wins (0.111 against 0.095). The purchase classifier reaches a PR-AUC of 0.286 against 0.045 for a random ranking. We do not copy absolute scores from the cited studies into this comparison, because they use other data, other candidate sets and other label horizons; the comparison is therefore limited to the direction and relative size of the effects.
+\begin{table}[htbp]
+\centering
+\fontsize{9}{10.6}\selectfont
+\setlength{\tabcolsep}{2.5pt}
+\caption{Results reported on the same REES46 data. Tasks, periods and list lengths differ, so the scores show the level and order of the methods and are not a ranking of the studies.}
+\begin{tabular}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{4.9cm}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{3.7cm}}
+\hline
+\rowcolor{tblhead}\textbf{Study} & \textbf{Task} & \textbf{Model} & \textbf{Reported result} \\ \hline
+Hidasi and Czapp \cite{r16} & Next item in a session (60 days for training, 1 day for testing) & GRU4Rec & Recall@20 0.529, MRR@20 0.201 \\
+Shen \cite{r17} & Purchase within a session & NARM; logistic regression & ROC-AUC 0.867; 0.857 \\
+Rxyxs \cite{r18} & Products bought in the next week by users with history (Oct--Nov) & ALS; popularity; recently viewed & NDCG@20 0.128; 0.104; 0.174 \\
+\textbf{This work} & Products bought in the 18 days after T by users with history & ALS; popularity & NDCG@10 0.116; 0.071 \\
+\textbf{This work} & Any purchase in the 18 days after T, per user & Random Forest & ROC-AUC 0.825, PR-AUC 0.286 \\
+\hline
+\end{tabular}
+\end{table}
+
+Table 12 lists results that other authors report on the same data. The most similar study is the open-source project \cite{r18}, which is not peer reviewed: it also recommends products to users with history and evaluates on their later purchases. The order of the methods agrees with ours. ALS beats popularity on NDCG, by 23\% there and by 63\% here, although the lists have different lengths (20 and 10) and the project tests on a single week. The project also shows that a list of the user's recently viewed products (0.174) beats ALS (0.128). Our repeat-allowed setting has the same property, because products seen before may be recommended again, and ALS loses to popularity once they are removed (0.0381 against 0.0440). Part of the gain of ALS therefore comes from reminding users of products they already know. The sequence model of Hidasi and Czapp \cite{r16} reaches a higher recall, but it predicts the next item inside a running session, which is a different task from predicting purchases over the following 18 days.
+
+For purchase prediction, Shen \cite{r17} reports a ROC-AUC of 0.867 for a neural model and 0.857 for logistic regression, against 0.825 for our Random Forest. That study predicts whether the current session ends in a purchase, whereas we predict at user level over 18 days with a buyer rate of 4.5\%, so the two scores are not directly comparable. Studies on other shops, such as \cite{r5}, also work with sessions and a more balanced sample. In line with \cite{r6}, PR-AUC and lift were more informative than accuracy for our imbalance.
+
+Two further findings agree with earlier work. Popularity is a strong baseline, as Cremonesi et al. \cite{r12} found: it reaches a hit rate of 0.173, and ALS improves it by 31\%, which is a clear gain but not an overwhelming one. The value of implicit signals such as views and carts \cite{r9} is confirmed by the ablation.
 
 \subsection{Business recommendations and limitations}
 
@@ -397,18 +417,18 @@ A numeric comparison with published results is difficult because the studies dif
 \hline
 \rowcolor{tblhead}\textbf{Segment} & \textbf{Recommended strategy} & \textbf{Marketing action} \\ \hline
 \textbf{Champions} & Global ALS with repeats allowed (NDCG +73\%, revenue +47\%) & Early access, loyalty rewards, bundle suggestions from the high-lift rules \\
-\textbf{Lapsed heavy browsers (C1)} & Global ALS (hit rate +44\%, NDCG +83\%); a per-segment model does not help & Cart reminders and win-back offers on products they already viewed \\
-\textbf{Lapsed light buyers (C0)} & ALS with a popularity fallback (smallest gain: hit rate +10\%, NDCG +28\%) & Low-cost reactivation with best-sellers, no heavy discounts \\
+\textbf{Lapsed (heavy browsing)} & Global ALS (hit rate +44\%, NDCG +83\%); a per-segment model does not help & Cart reminders and win-back offers on products they already viewed \\
+\textbf{Lapsed (light browsing)} & ALS with a popularity fallback (smallest gain: hit rate +10\%, NDCG +28\%) & Low-cost reactivation with best-sellers, no heavy discounts \\
 \textbf{Browsers} & ALS using views (hit rate +30\%) & First-purchase incentives; target the top propensity decile (lift 4.9) \\
 \hline
 \end{tabular}
 \end{table}
 
-Table 12 gives a strategy and a marketing action for each segment. The study has limits. (1) Offline revenue is a proxy, not the result of an experiment. (2) The data contain no quantities, margins or stock levels. (3) Only a 5\% sample of users and three months are used, and the test period contains the pre-Christmas surge while the model is trained on a calmer period, so absolute scores may differ in other seasons. (4) The data show a likely tracking gap in mid-November. (5) New users and new products cannot be evaluated offline (26\% of test buyers are new). (6) The event weights are assumptions, per-segment ALS models share the global hyper-parameters, and the best ALS setting lies at the border of the searched grid. (7) The classification model was trained and evaluated on a random sample of 60,428 users. (8) The segment names are heuristic descriptions of cluster profiles. (9) The catalog labels change over time (Section 3.1), so category-level results depend on the rule of keeping the first observed label.
+Table 13 gives a strategy and a marketing action for each segment. The study has limits. (1) Offline revenue is a proxy, not the result of an experiment. (2) The data contain no quantities, margins or stock levels. (3) Only a 5\% sample of users and three months are used, and the test period contains the pre-Christmas surge while the model is trained on a calmer period, so absolute scores may differ in other seasons. (4) The data show a likely tracking gap in mid-November. (5) New users and new products cannot be evaluated offline (26\% of test buyers are new). (6) The event weights are assumptions, per-segment ALS models share the global hyper-parameters, and the best ALS setting lies at the border of the searched grid. (7) The classification model was trained and evaluated on a random sample of 60,428 users. (8) The segment names are heuristic descriptions of cluster profiles. (9) The catalog labels change over time (Section 3.1), so category-level results depend on the rule of keeping the first observed label. (10) ALS is compared with popularity lists only; a list of recently viewed products is a stronger baseline for the repeat-allowed setting and should be added.
 
 \section{CONCLUSIONS}
 
-We built a leakage-free PySpark pipeline that connects customer segmentation, purchase prediction, implicit-feedback recommendation and basket mining, and we evaluated it on three months of e-commerce logs with every result broken down by customer segment. Three findings stand out. First, a handful of customers matter disproportionately: 2.4\% of the users with history produced 62\% of the revenue before the split, yet the 87\% of users who had not bought are responsible for more than a third of what is bought afterwards. Second, personalization helps on average (NDCG@10 up 63\% over popularity, offline revenue up 28\%), but the benefit depends strongly on the segment, it is smallest for sparse histories, it reverses when the task is to discover unseen products, and training a separate model for each segment did not help. Third, purchase propensity can be ranked well enough to concentrate marketing on a small group (a lift of about five in the top decile), and the pipeline scales better than linearly on a single small machine.
+We built a leakage-free PySpark pipeline that connects customer segmentation, purchase prediction, implicit-feedback recommendation and basket mining, and we evaluated it on three months of e-commerce logs with every result broken down by customer segment. Three findings stand out. First, a handful of customers matter disproportionately: 2.4\% of the users with history produced 62\% of the revenue before the split, yet the 87\% of users who had not bought account for more than a third of the later revenue of known users. Second, personalization helps on average (NDCG@10 up 63\% over popularity, offline revenue up 28\%), but the benefit depends strongly on the segment, it is smallest for sparse histories, it reverses when the task is to discover unseen products, and training a separate model for each segment did not help. Third, purchase propensity can be ranked well enough to concentrate marketing on a small group (a lift of about five in the top decile), and the pipeline scales better than linearly on a single small machine.
 
 Future work includes a wider hyper-parameter search, hybrid recommenders that combine popularity and ALS for new users and discovery, sequence-aware models, multi-node cluster experiments, longer observation periods that include other seasons, and an online experiment to measure the real effect of the recommendations on revenue.
 
@@ -429,6 +449,9 @@ Future work includes a wider hyper-parameter search, hybrid recommenders that co
 \bibitem[13]{r13} J\"arvelin, K., \& Kek\"al\"ainen, J. (2002). Cumulated gain-based evaluation of IR techniques. ACM Transactions on Information Systems, 20(4), 422--446.
 \bibitem[14]{r14} Meng, X., Bradley, J., Yavuz, B., Sparks, E., Venkataraman, S., Liu, D., \ldots{} Talwalkar, A. (2016). MLlib: Machine learning in Apache Spark. Journal of Machine Learning Research, 17(34), 1--7.
 \bibitem[15]{r15} Zaharia, M., Xin, R. S., Wendell, P., Das, T., Armbrust, M., Dave, A., \ldots{} Stoica, I. (2016). Apache Spark: A unified engine for big data processing. Communications of the ACM, 59(11), 56--65.
+\bibitem[16]{r16} Hidasi, B., \& Czapp, \'A. T. (2023). Widespread flaws in offline evaluation of recommender systems. Proceedings of the 17th ACM Conference on Recommender Systems, 848--855. \url{https://doi.org/10.1145/3604915.3608839}
+\bibitem[17]{r17} Shen, Z. (2026). Predicting purchase intent from e-commerce behavior sequences. In A. J. Moshayedi (Ed.), Proceedings of the 2025 International Conference on Hybrid Commerce, Human Capital, and Economic Dynamics (Advances in Economics, Business and Management Research, Vol. 374). Atlantis Press. \url{https://www.atlantis-press.com/article/126025248.pdf}
+\bibitem[18]{r18} Rxyxs. (2026). ecommerce-recommender-rees46 [Computer software]. GitHub. \url{https://github.com/Rxyxs/ecommerce-recommender-rees46}
 \end{thebibliography}
 \end{singlespace}
 \end{document}

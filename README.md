@@ -8,10 +8,12 @@ An end-to-end, leakage-free PySpark pipeline on the REES46 multi-category e-comm
 
 | Path | Content |
 |---|---|
-| `notebooks/segment_aware_recommender_pyspark.ipynb` | The full pipeline (run top to bottom, best on Google Colab) |
+| `notebooks/segment_aware_recommender_pyspark.ipynb` | The full pipeline (run top to bottom on Google Colab, or on a Spark cluster) |
+| `notebooks/segment_aware_recommender_pyspark_submission.ipynb` | Record of the final run with its outputs; the paper's numbers come from it |
+| `cluster/` | Scripts and guide for running the notebook on a physical Spark cluster |
 | `paper/main.tex`, `paper/main_concise.tex` | The paper in LaTeX: full version (19 pages) and concise version (11 pages), with `figures/` and the compiled PDFs |
 | `results/2019-Oct+2019-Nov+2019-Dec_pct5/` | Tables and figures of the final run (Oct-Dec 2019, 5% user sample); the paper's numbers come from here |
-| `results/category_check/` | Evidence for the December catalog re-labelling that the pipeline corrects (see `results/README.md`) |
+| `results/README.md` | Notes on the run, and the evidence for the December catalog re-labelling that the pipeline corrects |
 | `docs/` | Course requirements and paper template, project blueprint (business questions) and paper outline |
 
 ## Running the notebook (Google Colab)
@@ -22,6 +24,17 @@ An end-to-end, leakage-free PySpark pipeline on the REES46 multi-category e-comm
 4. Results (CSV tables, figures, `run_info.json`) are written to `MyDrive/ecom/results/<run tag>/`.
 
 Do not upload the raw dataset to Drive or to this repository (about 18 GB compressed for seven months).
+
+## Changes since the final run
+
+The working notebook is ahead of the submission notebook. Its next run will produce new numbers for these parts:
+
+- a **"recently viewed" baseline** for the recommenders,
+- a purchase classifier that is **trained one time window earlier** and tested on the next one,
+- segment names that no longer depend on the cluster number,
+- support for a physical cluster (`cluster/README.md`).
+
+`paper/AFTER_RERUN.md` lists what to update in the paper after that run.
 
 ## Working together
 

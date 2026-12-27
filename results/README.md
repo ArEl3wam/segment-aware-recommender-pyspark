@@ -3,7 +3,7 @@
 `2019-Oct+2019-Nov+2019-Dec_pct5/` - output of one complete run of `notebooks/segment_aware_recommender_pyspark_submission.ipynb`: REES46, October to December 2019, 5% user sample, Google Colab (2 cores, Spark 4.2.1), about four hours. Every table and figure in the paper comes from this folder.
 
 Notes
-- The two lapsed buyer clusters are named `At-Risk High-Value (C0)` and `(C1)` in the CSV files. The numbering is arbitrary and can change between runs. In the paper C0 is the cluster with few views (light buyers) and C1 the one with many views (heavy browsers); in this run the notebook's C0 is the heavy-browser cluster and C1 the light-buyer cluster.
+- Segment names: in the CSV files of this run, `At-Risk High-Value (C0)` is the segment that the paper calls **Lapsed (heavy browsing)**, and `At-Risk High-Value (C1)` is **Lapsed (light browsing)**. The current notebook writes the paper's names directly.
 - Classification metrics (`classification_results.csv`) and the data, funnel and bundle tables reproduced to within 0.0001 between two runs; segmentation sizes, ALS metrics and timings vary slightly.
 
 ## Why every product gets one category

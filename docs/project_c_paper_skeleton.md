@@ -34,7 +34,7 @@ We build a reproducible distributed pipeline in Apache Spark and answer seven bu
 2. A hybrid segmentation: zero-purchase users form a separate "Browsers" segment; buyers are clustered with K-Means and Bisecting K-Means and compared with RFM quintiles.
 3. Per-segment evaluation: Hit Rate@K, NDCG@K, catalog coverage, and offline revenue captured are reported for every segment, not only overall.
 4. An explicit analysis of what an offline evaluation can reach (share of test buyers unseen before the split, share of test purchases of known items).
-5. Ablations (event weights, repeat versus discovery) and a scalability benchmark (`[+ cluster experiment if done]`).
+5. Ablations (event weights, repeat versus discovery) and a scalability benchmark.
 
 ---
 
@@ -71,15 +71,15 @@ Events are split at a time `T` (`[Cutoff_Date]`): `[80]%` of the time span is th
 > **[Figure 1: pipeline architecture]** *Data loading per month → user sample → clean → split at T → features/segments/ALS/FP-Growth on the train period → evaluation on the test period.*
 
 ### 3.3 Features and Customer Segmentation (BQ2)
-For each user seen before `T` we compute Recency, Frequency (distinct purchase sessions), and Monetary value; counts of views, carts, and purchases; sessions, active days, distinct categories and brands; tenure and days since the last event; funnel ratios; and price-affinity features. Users with no purchase before `T` form the **Browsers** segment. For buyers, skewed features are transformed with `log(1+x)` and scaled with `StandardScaler` (no centering, so Bisecting K-Means can split the root cluster). We compare K-Means and Bisecting K-Means for `k = 3…8` with the silhouette score and the within-cluster cost, and compare the chosen clustering with rule-based RFM quintiles (cross-tabulation). Segment names are heuristic labels derived from medians of recency, frequency, and monetary value.
+For each user seen before `T` we compute Recency, Frequency (distinct purchase sessions), and Monetary value; counts of views, carts, and purchases; sessions, active days, distinct categories and brands; tenure and days since the last event; funnel ratios; and price-affinity features. Users with no purchase before `T` form the **Browsers** segment. For buyers, skewed features are transformed with `log(1+x)` and scaled with `StandardScaler` (no centering, so Bisecting K-Means can split the root cluster). We compare K-Means and Bisecting K-Means for `k = 3…8` with the silhouette score and the within-cluster cost, and compare the chosen clustering with rule-based RFM quintiles (cross-tabulation). Segment names are heuristic labels: cluster means of recency, frequency, and monetary value are compared with the means of all buyers.
 
 ### 3.4 Purchase Propensity Classification (BQ3)
-The label is 1 if the user makes at least one purchase after `T`. Decision Tree, Random Forest, and GBT classifiers are placed in a Spark ML `Pipeline` and tuned with `CrossValidator` on **PR-AUC**, because buyers are a small minority (`[Pos_Rate]%`). The minority class is weighted by the square root of the class ratio. Constant features are dropped automatically. We report PR-AUC, ROC-AUC, precision, recall, and F1 of the buyer class, and the lift in the top 10% of scores, against a majority-class baseline. Accuracy is reported for completeness but is not informative here.
+The label is 1 if the user makes at least one purchase in the next window. The classifier is trained one window earlier than it is tested, and the best model is chosen by cross-validated PR-AUC. Decision Tree, Random Forest, and GBT classifiers are placed in a Spark ML `Pipeline` and tuned with `CrossValidator` on **PR-AUC**, because buyers are a small minority (`[Pos_Rate]%`). The minority class is weighted by the square root of the class ratio. Constant features are dropped automatically. We report PR-AUC, ROC-AUC, precision, recall, and F1 of the buyer class, and the lift in the top 10% of scores, against a majority-class baseline. Accuracy is reported for completeness but is not informative here.
 
 ### 3.5 Implicit ALS, Popularity Baselines, and FP-Growth (BQ4–BQ6)
 * **Interaction scores.** Train-period events are weighted (`view = 1`, `cart = 3`, `purchase = 5`), summed per (user, item), and transformed with `log(1+sum)`.
-* **Models.** Global popularity; segment popularity; global ALS (`implicitPrefs = True`, `rank`, `regParam`, `alpha` tuned on the validation slice over `[grid size]` settings with `[ALS_TUNE_ITERS]` iterations, final models with `[ALS_ITERS]`); and one ALS model per segment (segments below `[MIN_SEG_USERS]` users, or holding more than `[MAX_SEG_SHARE]` of all interaction pairs, use the global model because they would be near-copies of it).
-* **Settings.** *Repeat allowed* (a reminder-style setting) and *discovery only* (already-seen products removed).
+* **Models.** Global popularity; segment popularity; recent interactions (the user's own last products, topped up with popular ones); global ALS (`implicitPrefs = True`, `rank`, `regParam`, `alpha` tuned on the validation slice over `[grid size]` settings with `[ALS_TUNE_ITERS]` iterations, final models with `[ALS_ITERS]`); and one ALS model per segment (segments below `[MIN_SEG_USERS]` users, or holding more than `[MAX_SEG_SHARE]` of all interaction pairs, use the global model because they would be near-copies of it).
+* **Settings.** *Repeat allowed* (a reminder-style setting) and *discovery only* (already-seen products removed from lists and ground truth, products without earlier events removed from the ground truth, only users with an eligible purchase scored; *[evaluation_populations.csv]*).
 * **Ablations (validation window).** Four event-weight schemes crossed with the two settings, each with `[ALS_TUNE_ITERS]` ALS iterations.
 * **FP-Growth.** Baskets are the distinct products purchased in one session before `T` (2 to `[MAX_BASKET]` items); rules are filtered to `lift > 1`.
 
@@ -88,10 +88,10 @@ For each test-period buyer `u` seen before `T`, with truth set `G_u` and top-`K`
 
 HR@K(u) = 1 if |R_u ∩ G_u| > 0; Precision@K = |R_u ∩ G_u| / K; Recall@K = |R_u ∩ G_u| / |G_u|; NDCG@K = DCG@K / IDCG@K with DCG@K = Σ_j 1[i_j ∈ G_u] / log2(j+1); Coverage@K = |∪_u R_u| / |catalog|.
 
-Offline revenue captured for segment `s` is the sum, over its evaluated users and the hits in their top-`K` lists, of each item's average **pre-split** price. It is a descriptive upper bound, not a causal estimate. At most `[MAX_EVAL_USERS]` users are sampled for evaluation. Because users first seen after `T` and items first purchased after `T` cannot be recommended offline, we report their shares (*[evaluation_coverage.csv]*).
+Offline revenue captured for segment `s` is the sum, over its evaluated users and the hits in their top-`K` lists, of each item's average **pre-split** price. It is a descriptive proxy, not a causal estimate, and it covers only purchases of products with a pre-split price. At most `[MAX_EVAL_USERS]` users are sampled for evaluation. Because users first seen after `T` and items first purchased after `T` cannot be recommended offline, we report their shares (*[evaluation_coverage.csv]*).
 
 ### 3.7 Implementation and Environment
-The pipeline is a single PySpark notebook (Spark `[version]`, `[master / cluster]`, `[cores]` cores, `[driver memory]` driver memory; *[run_info.json]*). Months are downloaded one at a time, sampled, stored as parquet, and the raw file is deleted, so the disk requirement is independent of the number of months.
+The pipeline is a single PySpark notebook (Spark `[version]`, `[cores]` cores, `[driver memory]` driver memory; *[run_info.json]*). Months are downloaded one at a time, sampled, stored as parquet, and the raw file is deleted, so the disk requirement is independent of the number of months.
 
 ---
 
@@ -113,7 +113,7 @@ The pipeline is a single PySpark notebook (Spark `[version]`, `[master / cluster
 
 *Table 2: Event-level funnel (*[funnel_events.csv]*).*
 
-Event ratios can mislead when purchases happen without a cart (`[N]` purchasing users versus `[N]` carting users in the October data). We therefore also report the session-level funnel: `[x]%` of sessions with a view add to cart, `[y]%` of sessions with a cart end in a purchase, and `[z]%` of purchase sessions contain no cart event (*[funnel_sessions.csv]*).
+Event ratios can mislead when purchases happen without a cart (`[N]` purchasing users versus `[N]` carting users in the October data). We therefore also report the session-level funnel: in time order, `[x]%` of sessions with a view add to cart afterwards, `[y]%` of these end in a purchase after the cart, and `[z]%` of purchases after a view have no prior cart (*[funnel_sessions.csv]*).
 
 > **[Figure 2: daily events and revenue, purchases by hour, top departments]** *[eda_daily.png, eda_hour_dept.png]*
 
@@ -155,6 +155,7 @@ Event ratios can mislead when purchases happen without a cart (`[N]` purchasing 
 |---|---:|---:|---:|---:|---:|
 | Global popularity | `[…]` | `[…]` | `[…]` | `[…]` | `[…]` |
 | Segment popularity | `[…]` | `[…]` | `[…]` | `[…]` | `[…]` |
+| Recent interactions | `[…]` | `[…]` | `[…]` | `[…]` | `[…]` |
 | ALS | `[…]` | `[…]` | `[…]` | `[…]` | `[…]` |
 | Segment-specific ALS | `[…]` | `[…]` | `[…]` | `[…]` | `[…]` |
 
@@ -164,7 +165,7 @@ Event ratios can mislead when purchases happen without a cart (`[N]` purchasing 
 |---|---:|---:|---:|---:|---:|---:|
 | `[segment]` | `[N]` | `[…]` | `[…]` | `[…]` | `[…]` | `[%]` |
 
-*Table 7: Per-segment results (*[hit_rate_by_segment.csv, ndcg_by_segment.csv]*).*
+*Table 7: Per-segment results (*[hit_rate_by_segment.csv, ndcg_by_segment.csv, coverage_by_segment.csv]*).*
 
 > **[Figure 3: hit rate by segment and model]** *[hit_rate_by_segment.png]*
 
@@ -210,7 +211,7 @@ Only `[share_reachable]%` of test purchases involve a user and an item both seen
 
 > **[Figure 4: stage time and total time versus events with a linear reference]** *[scalability.png]*
 
-`[1 paragraph: scaling behavior, dominant stage, limits of a single machine. If a physical cluster was used (course bonus): cluster description, number of workers, speed-up table and figure.]`
+`[1 paragraph: scaling behavior, dominant stage, limits of a single machine.]`
 
 ### 4.8 Comparison with the Literature
 `[Required by the course: compare your numbers with published results on REES46 or similar e-commerce data (purchase-prediction PR-AUC / F1, recommendation Hit Rate / NDCG, segmentation structure), state which differences come from the protocol (sampling, split, metrics) and what that means for the effectiveness of your approach. Use 3–5 cited works; do not copy their wording.]`

@@ -2,14 +2,14 @@
 
 ## 1. Executive Summary & Project Goals
 
-This project implements an end-to-end distributed PySpark pipeline on the **REES46 Multi-Category Store eCommerce Behavior Dataset** (configurable months from `2019-Oct` to `2020-Apr`; default Oct–Dec 2019; each month is downloaded automatically, sampled by user, and the raw file deleted) to connect customer segmentation with purchase prediction, personalized collaborative filtering, and market-basket cross-selling.
+This project implements an end-to-end PySpark pipeline on the **REES46 Multi-Category Store eCommerce Behavior Dataset** (configurable months from `2019-Oct` to `2020-Apr`; default Oct–Dec 2019; each month is downloaded automatically, sampled by user, and the raw file deleted) to connect customer segmentation with purchase prediction, personalized collaborative filtering, and market-basket cross-selling.
 
 ### Core Research & Business Goals
 1. **Maximize Revenue per Customer:** Move beyond one-size-fits-all "most popular" lists by tailoring product recommendations and cross-sell bundles to distinct customer behavioral segments.
 2. **Leakage-Free Behavioral & RFM Segmentation:** Partition customers using strictly pre-split behavioral and Recency–Frequency–Monetary (RFM) features (plus a dedicated `"Browsers"` cohort for zero-purchase users), comparing K-Means and Bisecting K-Means against rule-based RFM quintiles.
-3. **Next-Period Purchase Propensity Modeling:** Predict which active users will make a purchase in the holdout test window using distributed classification pipelines (`DecisionTree`, `RandomForest`, `GBT`) tuned via cross-validation on imbalanced-class metrics (PR-AUC).
+3. **Next-Period Purchase Propensity Modeling:** Predict which active users will make a purchase in the holdout test window using Spark ML classification pipelines (`DecisionTree`, `RandomForest`, `GBT`) tuned via cross-validation on imbalanced-class metrics (PR-AUC).
 4. **Segment-Aware Recommendation & Cross-Sell Evaluation:** Train an implicit-feedback **ALS** recommender and **FP-Growth** association-rule miner on pre-split events, then evaluate ranking quality (**Hit Rate@K**, **NDCG@K**, **Catalog Coverage@K**) and **offline revenue captured** *both overall and broken down by customer segment*.
-5. **Distributed Scalability Analysis:** Benchmark wall-clock execution time across increasing user sample fractions (25%, 50%, 75%, 100%) on a fixed Spark configuration.
+5. **Scalability Analysis:** Benchmark wall-clock execution time across increasing user sample fractions (25%, 50%, 75%, 100%) on a fixed Spark configuration.
 
 ---
 
@@ -33,7 +33,7 @@ This project implements an end-to-end distributed PySpark pipeline on the **REES
 | `user_session` | `StringType` | `StringType` | Browsing session ID used to group purchase baskets for FP-Growth. |
 
 * **Quantity Assumption:** No `quantity` column exists; each `purchase` event represents one unit purchased at `price`.
-* **Chronological Split (No Data Leakage):** Split events at timestamp cutoff $T$ (default: 80% of the time span for training, 20% for testing, with an internal validation slice inside the train period; `SPLIT_DATE` / `VAL_DATE` can fix the dates explicitly). All RFM/behavioral features, cluster assignments, ALS factor matrices, and FP-Growth rules are computed strictly from events where $\text{event\_time} < T$. Ground-truth labels and test purchase baskets come strictly from `purchase` events where $\text{event\_time} \ge T$ for users seen prior to $T$.
+* **Chronological Split (No Data Leakage):** Split events at timestamp cutoff $T$ (default: 80% of the time span for training, 20% for testing, with an internal validation slice inside the train period; `SPLIT_DATE` / `VAL_DATE` can fix the dates explicitly). All RFM/behavioral features, cluster assignments, ALS factor matrices, and FP-Growth rules are computed strictly from events where $\text{event\_time} < T$. Test labels and test purchase baskets come strictly from `purchase` events where $\text{event\_time} \ge T$ for users seen prior to $T$. Category labels change over time in this data set, so labels that feed a model are built only from the events before its cutoff.
 
 ---
 
@@ -46,7 +46,7 @@ This project implements an end-to-end distributed PySpark pipeline on the **REES
   * Compute stage-to-stage and end-to-end conversion rates:
     $$\text{View-to-Cart Rate} = \frac{N_{\text{cart}}}{N_{\text{view}}}, \quad \text{Cart-to-Purchase Rate} = \frac{N_{\text{purchase}}}{N_{\text{cart}}}, \quad \text{Cart Abandonment Proxy} = \frac{N_{\text{remove}}}{N_{\text{cart}}}$$
     $$\text{Overall View-to-Purchase Rate} = \frac{N_{\text{purchase}}}{N_{\text{view}}}$$
-  * Also compute a **session-level funnel** (sessions with a view, with a cart, with a purchase; share of purchase sessions without a cart), because event ratios overstate cart→purchase conversion when purchases bypass the cart.
+  * Also compute a **session-level funnel** in time order (a cart after the first view, a purchase after that cart; share of purchases after a view without a prior cart), because event ratios overstate cart→purchase conversion when purchases bypass the cart.
   * Aggregate `purchase` rows by date, hour of day, and top-level department (`split(category_code, '\\.')[0]`) to compute gross merchandise value ($\sum \text{price}$) and average order/item value.
 
 ---
@@ -72,12 +72,12 @@ This project implements an end-to-end distributed PySpark pipeline on the **REES
 ### BQ3: Which users are most likely to purchase in the next period, and which behavioral signals best predict conversion?
 * **Goal:** Build a purchase-propensity classifier to prioritize marketing outreach and examine whether `"Browsers"` convert at meaningfully different rates than prior buyers.
 * **Calculation:**
-  * **Target Definition:** For each user observed before $T$, define binary label $y_u = 1$ if user $u$ records $\ge 1$ `purchase` event in the test window ($\text{event\_time} \ge T$), and $y_u = 0$ otherwise.
-  * **Model Training & Tuning:** Train `DecisionTreeClassifier`, `RandomForestClassifier`, and `GBTClassifier` inside a Spark ML `Pipeline` using `CrossValidator` and `ParamGridBuilder` on pre-split features.
+  * **Target Definition:** For each user observed before a cutoff, $y_u = 1$ if user $u$ records $\ge 1$ `purchase` event in the window after it, and $y_u = 0$ otherwise. The model is trained one window earlier (cutoff = start of the validation slice) and tested at cutoff $T$ with a window of the same length.
+  * **Model Training & Tuning:** Train `DecisionTreeClassifier`, `RandomForestClassifier`, and `GBTClassifier` inside a Spark ML `Pipeline` using `CrossValidator` and `ParamGridBuilder` on the training users. The best model is chosen by its cross-validated PR-AUC, never by its test score.
   * **Class imbalance:** minority-class weighting (square root of the class ratio) and automatic removal of constant features.
   * **Evaluation Metrics:**
     * Primary tuning metric: **PR-AUC** (`BinaryClassificationEvaluator(metricName="areaUnderPR")`), chosen because next-period buyers are a minority class.
-    * Secondary metrics: **ROC-AUC**, buyer-class **Precision / Recall / F1**, **top-decile lift**, and accuracy (reported but uninformative at ~98% majority share), compared against a majority-class baseline, alongside feature importance rankings and segment-level conversion rates $P(y_u = 1 \mid u \in s)$.
+    * Secondary metrics: **ROC-AUC**, buyer-class **Precision / Recall / F1**, **top-decile lift**, and accuracy (reported but uninformative at ~95% majority share), compared against a majority-class baseline, alongside feature importance rankings and segment-level conversion rates $P(y_u = 1 \mid u \in s)$.
 
 ---
 
@@ -88,6 +88,7 @@ This project implements an end-to-end distributed PySpark pipeline on the **REES
   * **Baselines:**
     1. *Global Popularity:* Top-$K$ products ranked by pre-split purchase (or weighted interaction) volume across all users.
     2. *Segment Popularity:* Top-$K$ products ranked within each user's assigned segment $s$.
+    3. *Recent Interactions:* The products the user viewed, carted or bought last, topped up with popular products (repeat-allowed setting only).
   * **Top-$K$ Evaluation Metrics (e.g., $K = 10$):** For each test-period buyer $u$ with ground-truth purchased item set $G_u$ and top-$K$ recommended list $R_u = [i_1, \dots, i_K]$:
     * **Hit Rate@K:** $\text{HR@K}(u) = \mathbb{I}\!\left(|R_u \cap G_u| > 0\right)$
     * **Precision@K & Recall@K:**
@@ -96,7 +97,7 @@ This project implements an end-to-end distributed PySpark pipeline on the **REES
       $$\text{DCG@K}(u) = \sum_{j=1}^{K} \frac{\mathbb{I}(i_j \in G_u)}{\log_2(j + 1)}, \quad \text{NDCG@K}(u) = \frac{\text{DCG@K}(u)}{\text{IDCG@K}(u)}$$
     * **Catalog Coverage@K:**
       $$\text{Coverage@K} = \frac{\left|\bigcup_{u} R_u\right|}{|\mathcal{I}_{\text{catalog}}|}$$
-  * **Per-Segment Breakdown:** Average $\text{HR@K}(u)$ and $\text{NDCG@K}(u)$ within each segment $s$ (reporting segment user count $N_s$ alongside lift over Global and Segment Popularity).
+  * **Per-Segment Breakdown:** Average $\text{HR@K}(u)$ and $\text{NDCG@K}(u)$ and catalog coverage within each segment $s$ (reporting segment user count $N_s$ alongside lift over Global and Segment Popularity).
 
 ---
 
@@ -108,22 +109,22 @@ This project implements an end-to-end distributed PySpark pipeline on the **REES
     Filter rules with $\text{Lift} > 1.0$ and join `product_id` back to `category_code` and `brand` to surface interpretable cross-sell pairs.
   * **Offline Revenue Captured per Segment ($s$):** For each item $i$ in the catalog, compute its pre-split average unit price $\overline{p}_i$. Sum the value of correctly recommended top-$K$ items purchased in the test window across evaluated users in segment $s$:
     $$\text{Offline Revenue Captured}_s = \sum_{u \in s} \sum_{i \in (R_u \cap G_u)} \overline{p}_i$$
-    *(Reported explicitly as an offline upper-bound/descriptive proxy rather than causal A/B lift.)*
+    *(Reported explicitly as a descriptive proxy rather than causal A/B lift. Only purchases of products with a pre-split price count, so this population is smaller than that of the ranking metrics; see `evaluation_populations.csv`.)*
 
 ---
 
 ### BQ6: How sensitive are recommendation quality and catalog diversity to interaction weighting and seen-item filtering?
 * **Goal:** Validate design choices in the ALS pipeline through controlled ablation experiments.
 * **Calculation:**
-  * Re-run ALS evaluation on the validation/test split while varying:
+  * Re-run the ALS evaluation on the validation slice while varying:
     1. **Event Weights:** Default (`1 / 3 / 5`), balanced (`1 / 2 / 3`), purchase-heavy (`1 / 4 / 10`), and purchase-only (`0 / 0 / 1`).
-    2. **Repeat-Purchase Filtering (`EXCLUDE_SEEN`):** Compare `EXCLUDE_SEEN = False` (allowing repeat replenishment recommendations) vs. `EXCLUDE_SEEN = True` (forcing novel product discovery).
-  * Compare changes in **Hit Rate@K**, **NDCG@K**, and **Catalog Coverage@K** across segments (especially repeat buyers vs. `"Browsers"`).
+    2. **Setting:** *Repeat allowed* (every purchase counts) vs. *discovery only* (products the user has already seen are removed from the lists and from the ground truth, products without earlier events are removed from the ground truth, and only users with an eligible purchase are scored). The seen-item history is the same for all event weights.
+  * Compare **Hit Rate@K** and **NDCG@K** within each setting. The two settings score different users, so they are not compared with each other.
 
 ---
 
 ### BQ7: How does the end-to-end Spark pipeline scale as data volume increases?
-* **Goal:** Empirically verify distributed execution behavior as user sample size grows.
+* **Goal:** Measure how the runtime grows with the user sample size on one machine.
 * **Calculation:**
-  * Fix Spark driver/executor memory and shuffle partitions (`spark.sql.shuffle.partitions`).
+  * Fix Spark driver memory and shuffle partitions (`spark.sql.shuffle.partitions`).
   * Run feature engineering, clustering, and ALS fitting across **25%, 50%, 75%, and 100%** of the user sample (`USER_SAMPLE_PCT` sub-fractions), recording the median wall-clock seconds per stage (features, clustering, ALS) after a warm-up run and plotting runtime and throughput (events/sec) against input event count.

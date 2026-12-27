@@ -2,6 +2,8 @@
 
 `2019-Oct+2019-Nov+2019-Dec_pct5/` - output of one complete run of `notebooks/segment_aware_recommender_pyspark_submission.ipynb`: REES46, October to December 2019, 5% user sample, Google Colab (2 cores, Spark 4.2.1), about four hours. Every table and figure in the paper comes from this folder.
 
+This run used the earlier version of the evaluation. The discovery scores (`model_comparison_discovery.csv` and the discovery rows of `iteration_experiments.csv`), `classification_*` and `funnel_sessions.csv` are therefore not comparable with the output of the current notebook.
+
 Notes
 - Segment names: in the CSV files of this run, `At-Risk High-Value (C0)` is the segment that the paper calls **Lapsed (heavy browsing)**, and `At-Risk High-Value (C1)` is **Lapsed (light browsing)**. The current notebook writes the paper's names directly.
 - Classification metrics (`classification_results.csv`) and the data, funnel and bundle tables reproduced to within 0.0001 between two runs; segmentation sizes, ALS metrics and timings vary slightly.

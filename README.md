@@ -1,48 +1,53 @@
-# Segment-Aware Recommendation & Purchase Propensity with PySpark
+# Segment-Aware Recommendation and Purchase Prediction with PySpark
 
-CMP735 Data Analytics and Business Intelligence, Cairo University (Faculty of Engineering, Computer Engineering Department).
+Course project for CMP735 Data Analytics and Business Intelligence, Cairo University, Faculty of Engineering, by Ahmed Elawam, Nada Zayed and Omar Adel.
 
-An end-to-end, leakage-free PySpark pipeline on the REES46 multi-category e-commerce logs: customer segmentation (K-Means / Bisecting K-Means / RFM), next-period purchase prediction, implicit ALS recommendation evaluated overall and per segment, FP-Growth bundles, and a scalability study.
+The project segments the customers of an online store, predicts who will buy next, recommends products, and evaluates the results separately for each customer segment. The pipeline is written in PySpark and runs on Google Colab.
 
-## Repository layout
+> **Status.** The evaluation was corrected after the last full run, and the corrected notebook has not been run on the full sample yet. Results below and in the paper come from that run. Results affected by the corrections are printed in red in the paper; `paper/AFTER_RERUN.md` lists them.
+
+## Repository
 
 | Path | Content |
 |---|---|
-| `notebooks/segment_aware_recommender_pyspark.ipynb` | The full pipeline (run top to bottom on Google Colab) |
-| `notebooks/segment_aware_recommender_pyspark_submission.ipynb` | Record of the last full run with its outputs. It uses the earlier version of the evaluation |
-| `paper/main.tex`, `paper/main_concise.tex` | The paper in LaTeX: full version (20 pages) and concise version (12 pages), with `figures/` and the compiled PDFs |
-| `results/2019-Oct+2019-Nov+2019-Dec_pct5/` | Tables and figures of that run (Oct-Dec 2019, 5% user sample); the paper's numbers come from here |
-| `results/README.md` | Notes on the run, and the evidence for the December catalog re-labelling that the pipeline corrects |
-| `docs/` | Course requirements and paper template, project blueprint (business questions) and paper outline |
+| `notebooks/segment_aware_recommender_pyspark.ipynb` | Current pipeline |
+| `notebooks/segment_aware_recommender_pyspark_submission.ipynb` | Last full run with its outputs (earlier version of the evaluation) |
+| `results/` | Tables and figures of the last full run |
+| `paper/` | Paper in a full and a concise version (LaTeX and PDF) |
+| `docs/` | Course requirements and paper template |
 
-## Running the notebook (Google Colab)
+## Dataset
 
-1. Open the notebook in Colab (High-RAM runtime if available).
-2. In the configuration cell choose `MONTHS` (default Oct-Dec 2019) and `USER_SAMPLE_PCT` (default 5).
-3. Run all cells. Each month is downloaded automatically from REES46, sampled by user, stored as small parquet on your Google Drive (`MyDrive/ecom/`), and the raw file is deleted. Later sessions reuse the Drive copy, so the slow step happens once per month.
-4. Results (CSV tables, figures, `run_info.json`) are written to `MyDrive/ecom/results/<run tag>/`.
+[REES46 eCommerce behavior data from multi-category store](https://rees46.com/en/open-cdp): view, cart and purchase events. The project uses October to December 2019 (177.5 million events) and a sample of 5% of the users with their complete histories (8.9 million events after cleaning, 393,216 users). The raw data are not part of this repository.
 
-Do not upload the raw dataset to Drive or to this repository (about 18 GB compressed for seven months).
+## Methodology
 
-## Status
+- **Time split:** the first 80% of the period is used for training, with its last 20% as a validation window; the rest is the test period. Models use only information available before the respective cutoff.
+- **Segmentation:** K-Means and Bisecting K-Means on recency, frequency, spend and activity of the buyers; users without a purchase form a separate segment.
+- **Purchase prediction:** Decision Tree, Random Forest and GBT, trained one time window earlier than they are tested and selected by cross-validated PR-AUC.
+- **Recommendation:** implicit ALS (one global model, and one per segment) against popularity, segment popularity and recent interactions, with repeats allowed and for new products only.
+- **Bundles:** FP-Growth on the products bought in one session.
+- **Evaluation:** hit rate, precision, recall, NDCG, catalog coverage and offline revenue, overall and per segment, and runtime against data size.
 
-The working notebook contains a corrected evaluation that has **not been run on the real data yet**. The results folder, the submission notebook and the numbers in the paper still come from the previous run; the numbers that the corrections affect are printed in red in the paper. What changed:
+## Running the notebook
 
-- **Discovery setting:** already-seen products are removed from the ground truth as well as from the lists, products without earlier events are removed from the ground truth, and only users with an eligible purchase are scored. The seen-item history no longer depends on the event weights.
-- **Classifier:** trained one time window earlier than it is tested; the best model is chosen by cross-validation.
-- **No future information:** category labels that feed a model come only from the events before its cutoff.
-- **Session funnel:** respects the order of events.
-- **New in the tables:** a "recent interactions" baseline, catalog coverage per segment, and the users and purchases behind each evaluation (`evaluation_populations.csv`).
+1. Open `notebooks/segment_aware_recommender_pyspark.ipynb` in Google Colab, preferably with a High-RAM runtime.
+2. Run all cells and allow access to Google Drive. The data are downloaded automatically. The last full run took about four hours on two cores.
+3. Results are saved to `MyDrive/ecom/results/`.
 
-`paper/AFTER_RERUN.md` lists what to update after the next run.
+For a quick test on artificial data, set `USE_SYNTHETIC = True` in the configuration cell. A local run needs Java 17 and the packages in `requirements.txt`. The random seed is fixed, but classifier and ALS scores, cluster sizes and timings can vary slightly between runs, because Spark does not guarantee the order of rows. `run_info.json` records the configuration and software versions of each run.
 
-## Working together
+To build the paper, run `pdflatex` twice on `main.tex` or `main_concise.tex` in `paper/`, or upload the folder to Overleaf.
 
-- Keep notebook outputs cleared before committing (`Edit > Clear all outputs`) to keep diffs readable.
-- `results/` holds the last full run only. Add a new sub-folder per new run instead of overwriting; the paper's numbers must keep matching the folder it cites.
-- To compile the paper: upload `paper/` to Overleaf (main file `main.tex` or `main_concise.tex`, pdfLaTeX), or run `pdflatex` twice. Details in `paper/README.md`.
-- Change one experiment knob at a time and record it as a row of the iteration table in the paper.
+## Results of the last full run
 
-## Data
+- 2.4% of the users known before the split generated 61.8% of the revenue before it.
+- With repeats allowed, ALS reached an NDCG@10 of 0.116 against 0.071 for popularity. The gain ranged from 28% to 83% across segments, and separate models per segment did not improve on the global model.
+- ALS recommendations captured 27.7% more offline revenue than popularity.
+- The runtime grew 2.8 times for 4.0 times more data on two cores.
 
-REES46 "eCommerce behavior data from multi-category store", https://rees46.com/en/open-cdp. Check the dataset page for the license and the citation to use.
+The results for purchase prediction, new-product recommendation and the session funnel, and the comparison with recent interactions, depend on the next run.
+
+## Limitations
+
+The evaluation is offline and does not measure causal effects. The event weights are assumptions. Users and products first seen in the test period cannot be evaluated. The data are a 5% user sample from three months that include Black Friday and the pre-Christmas season.

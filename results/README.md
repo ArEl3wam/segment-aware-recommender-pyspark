@@ -1,22 +1,15 @@
 # Results
 
-`2019-Oct+2019-Nov+2019-Dec_pct5/` - output of one complete run of `notebooks/segment_aware_recommender_pyspark_submission.ipynb`: REES46, October to December 2019, 5% user sample, Google Colab (2 cores, Spark 4.2.1), about four hours. Every table and figure in the paper comes from this folder.
+`2019-Oct+2019-Nov+2019-Dec_pct5/` contains the output of the last full run: October to December 2019, 5% of users, Google Colab with two cores, Spark 4.2.1, about four hours. The executed notebook is `notebooks/segment_aware_recommender_pyspark_submission.ipynb`.
 
-This run used the earlier version of the evaluation. The discovery scores (`model_comparison_discovery.csv` and the discovery rows of `iteration_experiments.csv`), `classification_*` and `funnel_sessions.csv` are therefore not comparable with the output of the current notebook.
+The run used the earlier version of the evaluation. `model_comparison_discovery.csv`, the discovery rows of `iteration_experiments.csv`, `classification_*` and `funnel_sessions.csv` are not comparable with the output of the current notebook.
 
-Notes
-- Segment names: in the CSV files of this run, `At-Risk High-Value (C0)` is the segment that the paper calls **Lapsed (heavy browsing)**, and `At-Risk High-Value (C1)` is **Lapsed (light browsing)**. The current notebook writes the paper's names directly.
-- Classification metrics (`classification_results.csv`) and the data, funnel and bundle tables reproduced to within 0.0001 between two runs; segmentation sizes, ALS metrics and timings vary slightly.
+**Segment names.** `At-Risk High-Value (C0)` in these files is *Lapsed (heavy browsing)* in the paper, and `At-Risk High-Value (C1)` is *Lapsed (light browsing)*.
 
-## Why every product gets one category
+**Reproducibility.** In two runs, the classification, data, funnel and bundle tables agreed within 0.0001. Cluster sizes, ALS scores and timings varied slightly.
 
-The store re-labelled part of its catalog in December 2019, so the raw `category_code` of the same product changes over time. The notebook therefore assigns each product the first category it was observed with (section 3 of the notebook). Evidence from the raw labels (5% sample):
+## Category labels
 
-| Product | Oct / Nov label (category_id) | Dec label (category_id) |
-|---|---|---|
-| 1002544 (smartphone) | electronics.smartphone (2053013555631882655) | construction.tools.light (2232732093077520756) |
-| 1004237 (smartphone) | electronics.smartphone (2053013555631882655) | construction.tools.light (2232732093077520756) |
-| 1005106 (smartphone) | electronics.smartphone (2053013555631882655) | construction.tools.light (2232732093077520756) |
+The store re-labelled part of its catalog in December 2019. For example, the smartphones 1002544, 1004237 and 1005106 change from `electronics.smartphone` (2053013555631882655) to `construction.tools.light` (2232732093077520756). In the sample, 22,397 of 123,708 products (18.1%) have more than one category code, and they account for 76.9% of the purchase revenue.
 
-- 22,397 of 123,708 products (18.1%) carry more than one category code; they account for 76.9% of the purchase revenue.
-- With the raw labels, the revenue share of electronics falls from 84.7% (October) and 83.3% (November) to 7.6% (December), and construction rises from 0.4% to 65.1%. With one label per product the largest departments are electronics (79.2%), appliances, computers and apparel (`top_departments.csv`).
+With the raw labels, the revenue share of electronics falls from 84.7% in October and 83.3% in November to 7.6% in December, while construction rises from 0.4% to 65.1%. The pipeline therefore uses the first label of each product.

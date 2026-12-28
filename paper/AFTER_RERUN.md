@@ -8,7 +8,7 @@ The notebook contains a corrected evaluation that has not been run on the real d
 ## 1. Run
 1. Run `notebooks/segment_aware_recommender_pyspark.ipynb` on Colab from top to bottom. It reuses the sampled months on Drive and writes to a new folder ending in `_v2`, so the earlier results stay.
 2. Copy that folder to `results/` next to the old one. Replace the submission notebook with the executed notebook.
-3. In the output of the discovery cell, check the line "users with fewer than 10 recommendations left". If the counts are not close to zero, raise `DISCOVERY_EXTRA` and run again.
+3. In the output of the discovery cell, check the line "users with fewer than 10 recommendations after removing seen products". If the counts are not close to zero, raise `DISCOVERY_EXTRA` and run again.
 
 ## 2. Numbers to refresh (both papers)
 
@@ -36,4 +36,4 @@ The notebook contains a corrected evaluation that has not been run on the real d
 ## 4. Before submitting
 - Search both `.tex` files for `\pending`. When none is left, delete the macro and the draft note above the abstract, and rebuild both PDFs.
 - Add the author emails that the course template asks for.
-- Update the "Status" section of the main README and `results/README.md`, then delete this file.
+- Remove the status note from the main README, update its results and `results/README.md`, then delete this file.

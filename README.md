@@ -35,7 +35,7 @@ The project segments the customers of an online store, predicts who will buy nex
 2. Run all cells and allow access to Google Drive. The data are downloaded automatically. The last full run took about four hours on two cores.
 3. Results are saved to `MyDrive/ecom/results/`.
 
-For a quick test on artificial data, set `USE_SYNTHETIC = True` in the configuration cell. A local run needs Java 17 and the packages in `requirements.txt`. The random seed is fixed, but classifier and ALS scores, cluster sizes and timings can vary slightly between runs, because Spark does not guarantee the order of rows. `run_info.json` records the configuration and software versions of each run.
+For a quick test on artificial data, set `USE_SYNTHETIC = True` in the configuration cell. A local run needs Java 17 and the packages in `requirements.txt`. The random seed is fixed, and the classifier samples users and assigns cross-validation folds by a hash of the user id, which makes its scores repeatable in our tests on synthetic data. Identical scores are not guaranteed in a different environment, such as another Spark version. ALS scores, cluster sizes and timings can vary slightly between runs, because Spark does not guarantee the order of rows. `run_info.json` records the configuration and software versions of each run.
 
 To build the paper, run `pdflatex` twice on `main.tex` or `main_concise.tex` in `paper/`, or upload the folder to Overleaf.
 

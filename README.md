@@ -8,9 +8,9 @@ The project segments the customers of an online store, predicts who will buy nex
 
 | Path | Content |
 |---|---|
-| `notebooks/segment_aware_recommender_pyspark.ipynb` | Current pipeline |
+| `notebooks/segment_aware_recommender_pyspark.ipynb` | Pipeline |
 | `notebooks/segment_aware_recommender_pyspark_submission.ipynb` | Final run with its outputs |
-| `results/` | Tables and figures of the final run (`*_pct5_v2/`) and of an earlier run |
+| `results/` | Tables and figures of the final run |
 | `paper/` | Paper: LaTeX sources (`main.tex`, `sections/`, `refs/`, `figures/`) and PDF |
 | `docs/` | Course requirements and paper template |
 
@@ -33,7 +33,7 @@ The project segments the customers of an online store, predicts who will buy nex
 2. Run all cells and allow access to Google Drive. The data are downloaded automatically. On two cores, the final run took about 92 minutes, plus about 19 minutes to download and sample the months the first time.
 3. Results are saved to `MyDrive/ecom/results/`.
 
-For a quick test on artificial data, set `USE_SYNTHETIC = True` in the configuration cell. A local run needs Java 17 and the packages in `requirements.txt`. The random seed is fixed, and the classifier samples users and assigns cross-validation folds by a hash of the user id, which makes its scores repeatable in our tests on synthetic data. Identical scores are not guaranteed in a different environment, such as another Spark version. ALS scores, cluster sizes and timings can vary slightly between runs, because Spark does not guarantee the order of rows. `run_info.json` records the configuration and software versions of each run.
+For a quick test on artificial data, set `USE_SYNTHETIC = True` in the configuration cell. A local run needs Java 17 and the packages in `requirements.txt`. The random seed is fixed, and the classifier samples users and assigns cross-validation folds by a hash of the user id. ALS scores, cluster sizes and timings can still vary slightly between runs, because Spark does not guarantee the order of rows. `run_info.json` records the configuration and software versions of each run.
 
 To build the paper, run `latexmk -pdf main.tex` in `paper/` (or `pdflatex`, `bibtex` and `pdflatex` twice), or upload the folder to Overleaf. The paper follows the course template: Times New Roman 13 pt, 1.5 line spacing, and numbered references in APA style.
 

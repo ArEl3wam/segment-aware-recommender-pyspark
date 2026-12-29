@@ -17,8 +17,8 @@ for f in glob.glob("/usr/share/texmf/fonts/opentype/public/tex-gyre/texgyreterme
     font_manager.fontManager.addfont(f)
 
 INK, INK2, GRID = "#191919", "#666666", "#e6e6e6"
-BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"          # categorical slots 1-3, fixed order
-MODEL_STYLE = {                                                # colour follows the model in every figure
+BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
+MODEL_STYLE = {                                                # the same colour and hatch for a model in every figure
     "Popularity":          dict(color=BLUE,   hatch=""),
     "ALS":                 dict(color=ORANGE, hatch="////"),
     "Recent interactions": dict(color=AQUA,   hatch="\\\\\\\\"),
